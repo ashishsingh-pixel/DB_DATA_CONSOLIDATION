@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DB Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f0f2f5; color: #333; }
+        
+        .header { background: #1a1a2e; color: white; padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; }
+        .header h1 { font-size: 22px; font-weight: 600; }
+        .header .status { font-size: 13px; color: #8f8; }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+
+        .controls { background: white; border-radius: 10px; padding: 24px; margin-bottom: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+        .control-group { display: flex; flex-direction: column; gap: 6px; }
+        .control-group label { font-size: 12px; font-weight: 600; text-transform: uppercase; color: #666; letter-spacing: 0.5px; }
+        .control-group input, .control-group select { padding: 10px 14px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; outline: none; transition: border-color 0.2s; }
+        .control-group input:focus, .control-group select:focus { border-color: #4a6cf7; }
+
+        .btn { padding: 10px 24px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-primary { background: #4a6cf7; color: white; }
+        .btn-primary:hover { background: #3b5de7; }
+        .btn-primary:disabled { background: #a0b0f7; cursor: not-allowed; }
+        .btn-export { background: #10b981; color: white; }
+        .btn-export:hover { background: #059669; }
+
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .stat-card { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .stat-card .stat-label { font-size: 12px; text-transform: uppercase; color: #888; font-weight: 600; letter-spacing: 0.5px; }
+        .stat-card .stat-value { font-size: 28px; font-weight: 700; margin-top: 4px; color: #1a1a2e; }
+        .stat-card .stat-sub { font-size: 12px; color: #666; margin-top: 4px; }
+
+        .db-filter { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+        .db-filter label { font-size: 13px; font-weight: 600; color: #555; }
+        .db-filter select { padding: 10px 14px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; min-width: 240px; outline: none; cursor: pointer; }
+        .db-filter select:focus { border-color: #4a6cf7; }
+
+        .table-panel { background: white; border-radius: 0 10px 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden; }
+        .table-toolbar { padding: 16px 20px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .table-toolbar input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; width: 260px; }
+        .table-wrapper { overflow-x: auto; max-height: 600px; overflow-y: auto; }
+        table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 13px; table-layout: auto; }
+        thead { position: sticky; top: 0; z-index: 1; }
+        th { background: #f8fafc; padding: 12px 10px; text-align: left; font-weight: 600; color: #555; border-bottom: 2px solid #e2e8f0; white-space: nowrap; font-size: 12px; }
+        td { padding: 10px 10px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+        tr:hover td { background: #f8fafc; }
+
+        .loading { text-align: center; padding: 60px; color: #888; }
+        .loading .spinner { display: inline-block; width: 36px; height: 36px; border: 3px solid #e2e8f0; border-top-color: #4a6cf7; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .empty { text-align: center; padding: 60px; color: #999; }
+        .error { text-align: center; padding: 40px; color: #dc2626; }
+
+        .db-breakdown { margin-top: 16px; padding: 16px 20px; border-top: 1px solid #eee; }
+        .db-breakdown h4 { font-size: 13px; color: #666; margin-bottom: 8px; }
+        .db-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .db-chip { font-size: 11px; padding: 4px 10px; background: #eef2ff; color: #4a6cf7; border-radius: 12px; font-weight: 500; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>DB Data Dashboard</h1>
+        <div class="status" id="api-status">Checking API...</div>
+    </div>
+
+    <div class="container">
+        <div class="controls">
+            <div class="control-group">
+                <label>Table</label>
+                <select id="table-select">
+                    <option value="lsq_opportunity">LSQ Opportunity</option>
+                    <option value="iit_token_payment">IIT Token Payment</option>
+                    <option value="full_payments">Full Payments</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>Start Date</label>
+                <input type="date" id="start-date" value="">
+            </div>
+            <div class="control-group">
+                <label>End Date</label>
+                <input type="date" id="end-date" value="">
+            </div>
+            <button class="btn btn-primary" id="fetch-btn" onclick="fetchData()">Fetch Data</button>
+            <button class="btn btn-export" id="export-btn" onclick="exportCSV()" style="display:none;">Export CSV</button>
+        </div>
+
+        <div class="stats" id="stats" style="display:none;">
+            <div class="stat-card">
+                <div class="stat-label">Total Records</div>
+                <div class="stat-value" id="stat-total">0</div>
+                <div class="stat-sub" id="stat-range"></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Databases Queried</div>
+                <div class="stat-value" id="stat-dbs">0</div>
+                <div class="stat-sub" id="stat-table"></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Fetch Time</div>
+                <div class="stat-value" id="stat-time">-</div>
+                <div class="stat-sub">seconds</div>
+            </div>
+        </div>
+
+        <div class="db-filter" id="db-filter" style="display:none;">
+            <label>Filter by Database:</label>
+            <select id="db-select" onchange="onDbFilterChange()">
+                <option value="__all__">All Databases</option>
+            </select>
+        </div>
+        <div class="table-panel" id="table-panel" style="display:none;">
+            <div class="error" id="error-msg" style="display:none;"></div>
+            <div class="table-toolbar">
+                <input type="text" id="search-input" placeholder="Search in results..." oninput="filterTable()">
+                <span id="showing-count" style="font-size:13px; color:#666;"></span>
+            </div>
+            <div class="table-wrapper">
+                <table id="data-table">
+                    <thead id="table-head"></thead>
+                    <tbody id="table-body"></tbody>
+                </table>
+            </div>
+            <div class="db-breakdown" id="db-breakdown"></div>
+        </div>
+
+        <div class="loading" id="loading" style="display:none;">
+            <div class="spinner"></div>
+            <p style="margin-top:16px;">Fetching data from multiple databases...</p>
+        </div>
+
+        <div class="empty" id="empty-state">
+            <p style="font-size:18px;">Select a table and date range to get started</p>
+            <p style="margin-top:8px; font-size:14px; color:#aaa;">Data will be fetched from 50+ databases in parallel</p>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin + '/api/tables';
+        let currentData = [];
+        let currentColumns = [];
+
+        // Set default dates (last 30 days)
+        const today = new Date();
+        const thirtyDaysAgo = new Date(today);
+        thirtyDaysAgo.setDate(today.getDate() - 30);
+        document.getElementById('end-date').value = formatDate(today);
+        document.getElementById('start-date').value = formatDate(thirtyDaysAgo);
+
+        function formatDate(d) {
+            return d.toISOString().split('T')[0];
+        }
+
+        // Check API status
+        fetch(API_BASE + '/').then(r => {
+            if (r.ok) document.getElementById('api-status').textContent = 'API Connected';
+            else throw new Error();
+        }).catch(() => {
+            document.getElementById('api-status').textContent = 'API Unreachable';
+            document.getElementById('api-status').style.color = '#f88';
+        });
+
+        async function fetchData() {
+            const table = document.getElementById('table-select').value;
+            const startDate = document.getElementById('start-date').value;
+            const endDate = document.getElementById('end-date').value;
+
+            if (!startDate || !endDate) {
+                alert('Please select both start and end dates');
+                return;
+            }
+
+            // Show loading
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('empty-state').style.display = 'none';
+            document.getElementById('table-panel').style.display = 'none';
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('db-filter').style.display = 'none';
+            document.getElementById('stats').style.display = 'none';
+            document.getElementById('export-btn').style.display = 'none';
+            document.getElementById('fetch-btn').disabled = true;
+
+            const startTime = performance.now();
+
+            try {
+                const url = `${API_BASE}/${table}?start_date=${startDate}&end_date=${endDate}`;
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    const err = await response.json();
+                    throw new Error(err.detail || `HTTP ${response.status}`);
+                }
+
+                const result = await response.json();
+                const elapsed = ((performance.now() - startTime) / 1000).toFixed(2);
+
+                currentData = result.results || [];
+
+                if (currentData.length === 0 && result.errors?.length) {
+                    const sample = result.errors.slice(0, 3).map(e => `${e.database}: ${e.error}`).join('; ');
+                    const more = result.errors.length > 3 ? ` (+${result.errors.length - 3} more)` : '';
+                    document.getElementById('table-panel').style.display = 'block';
+                    document.getElementById('error-msg').style.display = 'block';
+                    document.getElementById('error-msg').textContent =
+                        `No records returned. ${result.errors.length} database(s) failed. ${sample}${more}`;
+                }
+
+                // Stats
+                document.getElementById('stats').style.display = 'grid';
+                document.getElementById('stat-total').textContent = result.count.toLocaleString();
+                document.getElementById('stat-range').textContent = `${startDate} → ${endDate}`;
+                document.getElementById('stat-dbs').textContent = result.databases.length;
+                document.getElementById('stat-table').textContent = table;
+                document.getElementById('stat-time').textContent = elapsed;
+
+                // Build DB breakdown
+                const dbCounts = {};
+                currentData.forEach(row => {
+                    const db = row._source_db || 'unknown';
+                    dbCounts[db] = (dbCounts[db] || 0) + 1;
+                });
+
+                // DB filter dropdown
+                const dbSelect = document.getElementById('db-select');
+                dbSelect.innerHTML = `<option value="__all__">All Databases (${currentData.length})</option>` +
+                    Object.entries(dbCounts)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([db, count]) => `<option value="${db}">${db} (${count})</option>`)
+                        .join('');
+                document.getElementById('db-filter').style.display = 'flex';
+
+                // DB Breakdown chips
+                const chipsHtml = `<h4>Records per database:</h4><div class="db-chips">` +
+                    Object.entries(dbCounts).sort((a, b) => b[1] - a[1])
+                        .map(([db, count]) => `<span class="db-chip">${db}: ${count}</span>`).join('') +
+                    `</div>`;
+                document.getElementById('db-breakdown').innerHTML = chipsHtml;
+
+                renderTable(currentData);
+                document.getElementById('table-panel').style.display = 'block';
+                document.getElementById('export-btn').style.display = 'inline-block';
+
+            } catch (err) {
+                document.getElementById('table-panel').style.display = 'block';
+                document.getElementById('error-msg').style.display = 'block';
+                document.getElementById('error-msg').textContent = 'Error: ' + err.message;
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('fetch-btn').disabled = false;
+            }
+        }
+
+        function renderTable(data) {
+            if (data.length === 0) {
+                document.getElementById('table-head').innerHTML = '';
+                document.getElementById('table-body').innerHTML = '<tr><td colspan="100" style="text-align:center; padding:40px; color:#999;">No records found</td></tr>';
+                document.getElementById('showing-count').textContent = '0 records';
+                return;
+            }
+
+            // Get columns from all rows (different DBs may have different columns)
+            const colSet = new Set();
+            data.forEach(row => Object.keys(row).forEach(k => colSet.add(k)));
+            // Put _source_db first
+            currentColumns = ['_source_db', ...Array.from(colSet).filter(c => c !== '_source_db').sort()];
+
+            const headHtml = '<tr>' + currentColumns.map(c => `<th>${c}</th>`).join('') + '</tr>';
+            document.getElementById('table-head').innerHTML = headHtml;
+
+            const bodyHtml = data.slice(0, 1000).map(row =>
+                '<tr>' + currentColumns.map(c => `<td title="${escapeHtml(String(row[c] || ''))}">${escapeHtml(String(row[c] || ''))}</td>`).join('') + '</tr>'
+            ).join('');
+            document.getElementById('table-body').innerHTML = bodyHtml;
+
+            const note = data.length > 1000 ? ` (showing first 1000 of ${data.length.toLocaleString()})` : '';
+            document.getElementById('showing-count').textContent = `${data.length.toLocaleString()} records${note}`;
+        }
+
+        function filterTable() {
+            const query = document.getElementById('search-input').value.toLowerCase();
+            if (!query) {
+                renderTable(currentData);
+                return;
+            }
+            const filtered = currentData.filter(row =>
+                Object.values(row).some(v => String(v).toLowerCase().includes(query))
+            );
+            renderTable(filtered);
+        }
+
+        function onDbFilterChange() {
+            const val = document.getElementById('db-select').value;
+            document.getElementById('search-input').value = '';
+            if (val === '__all__') {
+                renderTable(currentData);
+            } else {
+                const filtered = currentData.filter(row => row._source_db === val);
+                renderTable(filtered);
+            }
+        }
+
+        function exportCSV() {
+            if (currentData.length === 0) return;
+            const cols = currentColumns;
+            const rows = [cols.join(',')];
+            currentData.forEach(row => {
+                rows.push(cols.map(c => {
+                    let val = String(row[c] || '');
+                    if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+                        val = '"' + val.replace(/"/g, '""') + '"';
+                    }
+                    return val;
+                }).join(','));
+            });
+            const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const table = document.getElementById('table-select').value;
+            const start = document.getElementById('start-date').value;
+            const end = document.getElementById('end-date').value;
+            a.href = url;
+            a.download = `${table}_${start}_${end}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+    </script>
+</body>
+</html>
